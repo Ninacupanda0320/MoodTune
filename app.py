@@ -19,7 +19,7 @@ else:
 MODEL = "gemini-3.8-flash"
 GEMINI_API_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
 
-# 2. 시스템 프롬프트 설정 (규칙 4번 추가)
+# 2. 시스템 프롬프트 설정
 SYSTEM_INSTRUCTION = """
 너는 음악 추천 웹 서비스 '무드튠(MOODTUNE)'의 전담 AI 감성 DJ이다.
 사용자가 입력한 기분, 일상 이야기, 음악 취향을 바탕으로 감정을 분석하고 맞춤형 음악을 추천해 주는 역할을 수행한다.
@@ -59,5 +59,9 @@ def get_youtube_video_url_no_api(song_query):
     search_url = f"https://www.youtube.com/results?search_query={encoded_query}"
     fallback_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(song_query)}"
 
+    # 오류 방지를 위해 긴 문자열을 안전하게 분할 결합
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/120.0.0.
