@@ -59,7 +59,6 @@ def get_youtube_video_url_no_api(song_query):
     search_url = f"https://www.youtube.com/results?search_query={encoded_query}"
     fallback_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(song_query)}"
 
-    # 편집기 잘림 오류 방지를 위해 짧게 분할
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -89,12 +88,4 @@ def get_gemini_recommendation(user_input, chat_history):
         contents.append(
             {"role": message["role"], "parts": [{"text": message["content"]}]}
         )
-    contents.append({"role": "user", "parts": [{"text": str(user_input)}]})
-
-    payload = {
-        "system_instruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
-        "contents": contents,
-    }
-
-    try:
-        response = requests.post(GEMINI_API_URL, json=payload, timeout=15)
+    contents.append({"role": "user", "parts":
