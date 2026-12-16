@@ -19,7 +19,7 @@ else:
 MODEL = "gemini-3.8-flash"
 GEMINI_API_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
 
-# 2. 시스템 프롬프트 설정
+# 2. 시스템 프롬프트 설정 (규칙 4번 추가)
 SYSTEM_INSTRUCTION = """
 너는 음악 추천 웹 서비스 '무드튠(MOODTUNE)'의 전담 AI 감성 DJ이다.
 사용자가 입력한 기분, 일상 이야기, 음악 취향을 바탕으로 감정을 분석하고 맞춤형 음악을 추천해 주는 역할을 수행한다.
@@ -28,6 +28,7 @@ SYSTEM_INSTRUCTION = """
 1. 사용자의 이야기에 따뜻하고 위트 있게 공감하는 어조를 사용해라.
 2. 분석 결과는 파이썬 프로그램이 읽어서 그래프(Plotly)와 개별 곡 링크로 변환해야 하므로, 아래 [출력 양식]을 단 1자도 틀리지 않고 정확히 지켜서 답변해라.
 3. [출력 양식] 외의 인사말, 서론, 결론은 절대 추가하지 마라.
+4. 사용자가 선택한 [선호 장르]와 [현재 상황]을 최우선으로 반영하여 추천 음악을 선정해라.
 
 [출력 양식]
 ---
@@ -51,11 +52,9 @@ SYSTEM_INSTRUCTION = """
 3. [출력 양식] 외의 인사말, 서론, 결론은 절대 포함하지 마라.
 """
 
-
 # 3. API 키 없이 유튜브 검색 페이지에서 첫 번째 실제 영상 URL 추출
 @st.cache_data(ttl=86400, show_spinner=False)
 def get_youtube_video_url_no_api(song_query):
-    """YouTube API 키 없이 검색 페이지 HTML에서 첫 번째 videoId를 파싱합니다."""
     encoded_query = urllib.parse.quote(f"{song_query} official audio")
     search_url = f"https://www.youtube.com/results?search_query={encoded_query}"
     fallback_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(song_query)}"
@@ -77,7 +76,6 @@ def get_youtube_video_url_no_api(song_query):
 
     return fallback_url, False
 
-
 # 4. Gemini API 호출 함수
 def get_gemini_recommendation(user_input, chat_history):
     contents = []
@@ -97,45 +95,29 @@ def get_gemini_recommendation(user_input, chat_history):
         res = response.json()
 
         if "error" in res:
-            return (
-                f"구글 API 오류 ({res['error'].get('code')}): {res['error'].get('message')}",
-                False,
-            )
+            return f"구글 API 오류 ({res['error'].get('code')}): {res['error'].get('message')}", False
 
         return res["candidates"][0]["content"]["parts"][0]["text"], True
     except Exception as e:
         return f"오류 발생: {str(e)}", False
-
 
 # 5. 텍스트 파싱 및 시각화/개별 곡 링크 출력 함수
 def parse_and_display_response(response_text):
     try:
         # 감정 분석 파싱
         emotions = {}
-        emotion_section = re.search(
-            r"\[감정분석\](.*?)\[추천이유\]", response_text, re.DOTALL
-        )
+        emotion_section = re.search(r"\[감정분석\](.*?)\[추천이유\]", response_text, re.DOTALL)
         if emotion_section:
-            matches = re.findall(
-                r"([가-힣a-zA-A\s]+):\s*(\d+)%", emotion_section.group(1)
-            )
+            matches = re.findall(r"([가-힣a-zA-A\s]+):\s*(\d+)%", emotion_section.group(1))
             for emotion, percent in matches:
                 emotions[emotion.strip()] = int(percent)
 
         # 추천 이유 파싱
-        reason_section = re.search(
-            r"\[추천이유\](.*?)\[추천음악\]", response_text, re.DOTALL
-        )
-        reason = (
-            reason_section.group(1).strip()
-            if reason_section
-            else "공감 메시지를 불러올 수 없습니다."
-        )
+        reason_section = re.search(r"\[추천이유\](.*?)\[추천음악\]", response_text, re.DOTALL)
+        reason = reason_section.group(1).strip() if reason_section else "공감 메시지를 불러올 수 없습니다."
 
         # 추천 음악 리스트 개별 파싱
-        music_section = re.search(
-            r"\[추천음악\](.*?)(---|$\n?)", response_text, re.DOTALL
-        )
+        music_section = re.search(r"\[추천음악\](.*?)(---|$\n?)", response_text, re.DOTALL)
         songs = []
         if music_section:
             lines = music_section.group(1).strip().split("\n")
@@ -144,10 +126,9 @@ def parse_and_display_response(response_text):
                 if cleaned:
                     songs.append(cleaned)
 
-        # UI 출력: 추천 이유
+        # UI 출력
         st.info(f"💡 **DJ 무드튠의 한마디**\n\n{reason}")
 
-        # UI 출력: Plotly 감정 차트
         if emotions:
             fig = px.pie(
                 names=list(emotions.keys()),
@@ -156,12 +137,9 @@ def parse_and_display_response(response_text):
                 hole=0.4,
                 color_discrete_sequence=px.colors.qualitative.Pastel,
             )
-            fig.update_traces(
-                textposition="inside", textinfo="percent+label"
-            )
+            fig.update_traces(textposition="inside", textinfo="percent+label")
             st.plotly_chart(fig, use_container_width=True)
 
-        # UI 출력: 추천 음악별 개별 유튜브 링크 카드
         if songs:
             st.subheader("🎧 추천 플레이리스트")
             for idx, song in enumerate(songs, 1):
@@ -177,12 +155,25 @@ def parse_and_display_response(response_text):
         st.warning("응답 양식이 정규 규격과 달라 텍스트 원문으로 표시합니다.")
         st.write(response_text)
 
-
 # 6. UI 화면 구성
 st.title("🎵 무드튠 (MOODTUNE)")
-st.caption(
-    "오늘 당신의 기분이나 들었던 생각을 적어주세요. 감정을 분석해 어울리는 음악을 추천해드립니다."
-)
+st.caption("오늘 당신의 기분이나 들었던 생각을 적어주세요. 감정을 분석해 어울리는 음악을 추천해드립니다.")
+
+# --- 추가된 부분: 사이드바 질문 옵션 ---
+with st.sidebar:
+    st.header("🎧 디테일한 취향 설정")
+    st.write("더 정확한 추천을 위해 아래 질문에 답해주세요!")
+    
+    preferred_genre = st.selectbox(
+        "어떤 장르를 선호하시나요?", 
+        ["가리지 않음", "어쿠스틱/인디", "발라드", "신나는 K-POP", "팝송", "재즈", "힙합/R&B"]
+    )
+    
+    current_situation = st.selectbox(
+        "지금 어떤 상황이신가요?", 
+        ["그냥 쉬는 중", "공부/업무 집중", "이동 중/산책", "운동 중", "잠들기 직전"]
+    )
+# ---------------------------------------
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -208,20 +199,31 @@ user_prompt = st.chat_input("오늘 기분이 어떠신가요?")
 final_input = user_prompt or example_input
 
 if final_input:
+    # 사용자 메시지 저장 및 출력
     st.session_state.messages.append({"role": "user", "content": final_input})
     with st.chat_message("user"):
         st.write(final_input)
 
+    # --- 추가된 부분: 질문과 입력값 하나로 묶기 ---
+    enriched_prompt = f"""
+    [사용자 추가 정보]
+    - 선호 장르: {preferred_genre}
+    - 현재 상황: {current_situation}
+    
+    [사용자 이야기]
+    {final_input}
+    """
+    # ----------------------------------------------
+
     with st.chat_message("assistant"):
         with st.spinner("감정을 분석하고 어울리는 노래를 찾는 중입니다..."):
+            # final_input 대신 enriched_prompt를 전달
             response_text, success = get_gemini_recommendation(
-                final_input, st.session_state.messages[:-1]
+                enriched_prompt, st.session_state.messages[:-1]
             )
 
             if success:
                 parse_and_display_response(response_text)
-                st.session_state.messages.append(
-                    {"role": "model", "content": response_text}
-                )
+                st.session_state.messages.append({"role": "model", "content": response_text})
             else:
                 st.error(response_text)
